@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Чей репост?</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: "Segoe UI", Arial, sans-serif;
+    background: #15131c; color: #f3f1f8; display: flex; justify-content: center;
+  }
+  .wrap { width: 100%; max-width: 560px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  header { display: flex; justify-content: space-between; align-items: center; font-size: 15px; color: #b9b3c9; }
+  header b { color: #fff; }
+  h1 { margin: 0; font-size: 22px; color: #fff; }
+  .video-box {
+    background: #000; border-radius: 14px; overflow: hidden; display: flex;
+    justify-content: center; align-items: center; height: 62vh; min-height: 300px;
+  }
+  video { max-width: 100%; max-height: 100%; }
+  .answers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  button {
+    font: inherit; font-size: 17px; padding: 14px 8px; border-radius: 12px; border: 2px solid #3a3450;
+    background: #241f33; color: #fff; cursor: pointer; transition: background .15s, transform .1s;
+  }
+  button:hover:not(:disabled) { background: #332b49; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button:disabled { cursor: default; }
+  .correct { background: #1f7a45 !important; border-color: #2ecc71; }
+  .wrong { background: #8a2433 !important; border-color: #e74c3c; }
+  .msg { min-height: 28px; text-align: center; font-size: 18px; font-weight: 600; }
+  .next { background: #6c4bd8; border-color: #6c4bd8; width: 100%; }
+  .next:hover { background: #7d5ee6 !important; }
+  .hidden { display: none !important; }
+  .center { text-align: center; display: flex; flex-direction: column; gap: 16px; margin-top: 20vh; }
+  .big { font-size: 48px; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div id="start" class="center">
+    <h1>Чей это репост? 🎬</h1>
+    <p>Смотри видео и угадай, у кого из друзей оно было в репостах.</p>
+    <button class="next" id="startBtn">Начать</button>
+  </div>
+
+  <div id="game" class="hidden">
+    <header>
+      <span>Видео <b id="num"></b> из <b id="total"></b></span>
+      <span>Очки: <b id="score">0</b></span>
+    </header>
+    <div class="video-box"><video id="video" controls autoplay loop playsinline></video></div>
+    <div class="answers" id="answers"></div>
+    <div class="msg" id="msg"></div>
+    <button class="next hidden" id="nextBtn">Дальше →</button>
+  </div>
+
+  <div id="end" class="center hidden">
+    <h1>Игра окончена!</h1>
+    <div class="big" id="final"></div>
+    <p id="finalText"></p>
+    <button class="next" id="againBtn">Играть ещё раз</button>
+  </div>
+
+</div>
+
+<script>
+const NAMES = ["Альчоха", "Дионка", "Лела", "Орсен", "Талш", "Фати"];
+
+// Видео: папка и файлы. Папка "Фати и Талш" — общее видео (правильны оба ответа).
+const FOLDERS = {
+  "Альчоха": ["1796604941161","1796604976877","1796605017839","1796605037738","1796605061418","1796605077038","1796605690374","1796605705921","1796605718989","1796605740182","1796605753870","1796605772595"],
+  "Дионка": ["1796605827530","1796605850402","1796605865907","1796605885546","1796605902096","1796605918118","1796605931695","1796605959162","1796605973104","1796605990426","1796606003308","1796606027890"],
+  "Лела": ["1796606452682","1796606468398","1796606483905","1796606498458","1796606519716","1796606530745","1796606548424","1796606562802","1796606577168","1796606601736","1796606618744","1796606636584","1796606673615","1796606690071"],
+  "Орсен": ["1796606726948","1796606740236","1796606750881","1796606770670","1796606784402","1796606806647","1796606821083","1796606845434","1796606861263","1796606897155","1796606910251","1796607121017","1796607140738","1796607162427","1796607177061"],
+  "Талш": ["1796605163187","1796605178991","1796605267934","1796605291088","1796605301457","1796605323851","1796605351962","1796605369887","1796605403075","1796605421207","1796605442495","1796605479397","1796605498731","1796605530643","1796605544499","1796605566808"],
+  "Фати": ["1796606081493","1796606109994","1796606123904","1796606140454","1796606157053","1796606174813","1796606190255","1796606205730","1796606222627","1796606244439","1796606270662","1796606288419","1796606359708","1796606382213","1796606397680","1796606413216"],
+  "Фати и Талш": ["1796605199874"]
+};
+const SHARED = { "Фати и Талш": ["Фати", "Талш"] };
+const SHARED_PHRASE = "оно было в репостах у Фати и Талш, лол";
+
+let deck = [], idx = 0, score = 0;
+const $ = id => document.getElementById(id);
+
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+
+function buildDeck() {
+  const d = [];
+  for (const [folder, files] of Object.entries(FOLDERS)) {
+    for (const f of files) {
+      d.push({
+        src: "Repost/" + encodeURIComponent(folder) + "/ssstik.io_" + f + ".mp4",
+        owners: SHARED[folder] || [folder],
+        shared: !!SHARED[folder]
+      });
+    }
+  }
+  return shuffle(d);
+}
+
+function startGame() {
+  deck = buildDeck(); idx = 0; score = 0;
+  $("score").textContent = 0; $("total").textContent = deck.length;
+  $("start").classList.add("hidden"); $("end").classList.add("hidden");
+  $("game").classList.remove("hidden");
+  showRound();
+}
+
+function showRound() {
+  const item = deck[idx];
+  $("num").textContent = idx + 1;
+  $("msg").textContent = "";
+  $("nextBtn").classList.add("hidden");
+  const v = $("video"); v.src = item.src; v.play().catch(() => {});
+  const box = $("answers"); box.innerHTML = "";
+  for (const name of NAMES) {
+    const b = document.createElement("button");
+    b.textContent = name;
+    b.onclick = () => answer(name, item);
+    box.appendChild(b);
+  }
+}
+
+function answer(name, item) {
+  const right = item.owners.includes(name);
+  if (right) { score++; $("score").textContent = score; }
+  for (const b of $("answers").children) {
+    b.disabled = true;
+    if (item.owners.includes(b.textContent)) b.classList.add("correct");
+    else if (b.textContent === name) b.classList.add("wrong");
+  }
+  if (item.shared) $("msg").textContent = SHARED_PHRASE;
+  else $("msg").textContent = right ? "Верно! ✅" : "Мимо! Это " + item.owners[0] + " ❌";
+  $("nextBtn").classList.remove("hidden");
+}
+
+function next() {
+  idx++;
+  if (idx >= deck.length) return finish();
+  showRound();
+}
+
+function finish() {
+  const v = $("video"); v.pause(); v.removeAttribute("src"); v.load();
+  $("game").classList.add("hidden"); $("end").classList.remove("hidden");
+  $("final").textContent = score + " / " + deck.length;
+  const p = score / deck.length;
+  $("finalText").textContent = p >= .8 ? "Ты знаешь друзей лучше, чем они сами 😎"
+    : p >= .5 ? "Неплохо! Но есть куда расти 🙂" : "Похоже, кто-то не смотрит репосты друзей 😅";
+}
+
+$("startBtn").onclick = startGame;
+$("againBtn").onclick = startGame;
+$("nextBtn").onclick = next;
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && !$("nextBtn").classList.contains("hidden")) next();
+});
+</script>
+</body>
+</html>
